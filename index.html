@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Gastos e ingresos</title>
 <meta name="theme-color" content="#00463c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,6 +18,9 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0f1715);--ink:light-dark(#10201c,#e8efe9);--mut:light-dark(#5b6b66,#9fb0aa);--line:light-dark(#dfe6e3,#24332f);--card:light-dark(#f5f8f6,#16221f);--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--ok:light-dark(#0a7a55,#7fd8a9)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html{touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,input,select,textarea,label,summary{touch-action:manipulation}
+body{overscroll-behavior-x:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0}
 .scroll{overflow-x:auto}
@@ -198,7 +201,11 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './config.js';
 {
-const APP_V='8 (24/12/2026)';
+const APP_V='9 (24/12/2026)';
+// la app queda fija: sin zoom con dos dedos ni con doble toque
+for(const ev of['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+{let ult=0;document.addEventListener('touchend',e=>{const n=Date.now();if(n-ult<300&&!e.target.closest('input,textarea,select'))e.preventDefault();ult=n},{passive:false})}
 const DEF={p1:'Yo',p2:'Mi mujer',split:50,tc:1200,cats:['Supermercado','Alquiler / Expensas','Servicios','Transporte','Salud','Educación','Salidas','Ropa','Hogar','Mascotas','Tarjeta / Cuotas','Otros'],icats:['Sueldo','Extra','Otros ingresos'],budget:{}};
 let userEmail='',db=null,cfg={...DEF},movs=[],deudas=[],metas=[],ahorros=[],loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};
 let tab=(location.hash||'#resumen').slice(1),mes=hoyMes(),editId=null,aporteId=null,fltQ='',fltC='',fltP='';
