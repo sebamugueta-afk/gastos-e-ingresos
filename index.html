@@ -71,6 +71,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 :root[data-theme=dark] .track span{background:#5fbf95}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .track span{background:#5fbf95}}
 .track span.over{background:var(--coral)!important}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;width:min(520px,calc(100% - 32px));background:#10201c;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);font-size:15px}
+#toast.mal{background:#b3261e}
+#toast[hidden]{display:none}
 #bgFoto{position:fixed;inset:0;z-index:-1;background:center/cover no-repeat;opacity:0;pointer-events:none}
 .con-foto #bgFoto{opacity:.32}
 .con-foto header{background:color-mix(in srgb,var(--g) 80%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -112,6 +115,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 </head>
 <body>
 <div id="bgFoto" aria-hidden="true"></div>
+<div id="toast" role="status" hidden></div>
 <div id="login" hidden><form id="fLogin" novalidate>
  <svg class="lg" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#000"/><text x="32" y="42" text-anchor="middle" fill="#fff" font-family="Inter Tight,Inter,sans-serif" font-weight="700" font-size="28" letter-spacing="-1">SC</text></svg>
  <h1>Gastos e ingresos</h1>
@@ -202,7 +206,8 @@ const pn=p=>p==='p2'?cfg.p2:cfg.p1;
 const otro=p=>p==='p1'?'p2':'p1';
 const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
 const toARS=(v,c)=>c==='USD'?v*num(cfg.tc):v;
-function status(t){$('status').textContent=t}
+let toastT=0;
+function status(t,largo){$('status').textContent=t;const el=$('toast');if(!el)return;clearTimeout(toastT);if(!t||/^Cargando/.test(t)){el.hidden=true;return}el.textContent=t;el.hidden=false;el.classList.toggle('mal',/no se pudo|no tiene|no está|permiso|error|sin conexión/i.test(t));toastT=setTimeout(()=>el.hidden=true,largo?15000:4000)}
 
 /* ---------- cálculos ---------- */
 const delMes=()=>movs.filter(m=>(m.fecha||'').slice(0,7)===mes);
@@ -369,9 +374,9 @@ function abrirMeta(t){
 }
 
 /* ---------- guardar ---------- */
-function guardar(col,id,data){
+function guardar(col,id,data,merge){
  if(!db){status('Iniciá sesión para guardar.');return false}
- db.collection(col).doc(id).set(data).catch(e=>status(e?.code==='permission-denied'?'Tu usuario no tiene permiso para guardar.':'No se pudo guardar: '+(e?.message||'probá de nuevo.')));
+ db.collection(col).doc(id).set(data,merge).catch(e=>status(e?.code==='permission-denied'?`No se pudo guardar: el mail ${userEmail} no tiene permiso en las reglas de Firestore. Revisá que esté escrito igual que en Authentication, en minúsculas.`:'No se pudo guardar: '+(e?.message||'probá de nuevo.'),true));
  return true;
 }
 function borrar(col,id,que){
@@ -445,10 +450,10 @@ document.addEventListener('click',async e=>{
  if(act==='export')exportar();
  if(act==='saveCfg'){
   const lines=v=>[...new Set(v.split('\n').map(s=>s.trim()).filter(Boolean))];
-  const n={...cfg,p1:$('cP1').value.trim()||'Persona 1',p2:$('cP2').value.trim()||'Persona 2',split:Math.min(100,Math.max(0,num($('cSplit').value))),tc:num($('cTc').value),cats:lines($('cCats').value),icats:lines($('cIcats').value)};
+  const n={p1:$('cP1').value.trim()||'Persona 1',p2:$('cP2').value.trim()||'Persona 2',split:Math.min(100,Math.max(0,num($('cSplit').value))),tc:num($('cTc').value),cats:lines($('cCats').value),icats:lines($('cIcats').value)};
   if(!n.cats.length)n.cats=['Otros'];if(!n.icats.length)n.icats=['Otros ingresos'];
-  if(!loaded.cfg){status('Todavía no cargaron los ajustes guardados; esperá un momento.');return}
-  if(await guardar('config','main',n))status('Ajustes guardados.');
+  cfg={...cfg,...n};
+  if(guardar('config','main',n,true)){status('Ajustes guardados.');render()}
  }
 });
 document.addEventListener('change',async e=>{
@@ -458,10 +463,9 @@ document.addEventListener('change',async e=>{
  if(t.id==='fltC'){fltC=t.value;render()}
  if(t.id==='fltP'){fltP=t.value;render()}
  if(t.classList.contains('budIn')){
-  if(!loaded.cfg){status('Todavía no cargaron los ajustes guardados; esperá un momento.');return}
-  const budget={...(cfg.budget||{})},v=num(t.value);
-  if(v>0)budget[t.dataset.cat]={ARS:v};else delete budget[t.dataset.cat];
-  if(await guardar('config','main',{...cfg,budget}))status('Presupuesto de '+t.dataset.cat+' guardado.');
+  const v=Math.max(0,num(t.value));
+  cfg={...cfg,budget:{...(cfg.budget||{}),[t.dataset.cat]:{ARS:v}}};
+  if(guardar('config','main',{budget:{[t.dataset.cat]:{ARS:v}}},true))status(v?'Presupuesto de '+t.dataset.cat+' guardado.':'Se quitó el límite de '+t.dataset.cat+'.');
  }
 });
 document.addEventListener('input',e=>{if(e.target.id==='fltQ'){fltQ=e.target.value;render()}});
@@ -538,11 +542,11 @@ else{
   subs.splice(0).forEach(f=>f());clearTimeout(tm);
   if(!u){db=null;userEmail='';movs=[];deudas=[];metas=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0};$('login').hidden=false;status('');render();return}
   $('login').hidden=true;userEmail=u.email||'';
-  db={collection:c=>({doc:id=>{const r=doc(fs,c,id);return{set:d=>setDoc(r,d),delete:()=>deleteDoc(r)}}})};
+  db={collection:c=>({doc:id=>{const r=doc(fs,c,id);return{set:(d,m)=>m?setDoc(r,d,{merge:true}):setDoc(r,d),delete:()=>deleteDoc(r)}}})};
   status('Cargando datos…');
   tm=setTimeout(()=>status('Sin conexión: se muestra lo último guardado en este teléfono. Lo que cargues se sube cuando vuelva internet.'),10000);
   const upd=()=>{if(loaded.cfg&&loaded.movs&&loaded.deudas&&loaded.metas){clearTimeout(tm);if(/Cargando|Sin conexión/.test($('status').textContent))status('')}};
-  const err=e=>{clearTimeout(tm);status(e?.code==='permission-denied'?'Tu usuario no tiene permiso para ver estos datos.':'No se pudieron leer los datos.')};
+  const err=e=>{clearTimeout(tm);status(e?.code==='permission-denied'?`No se pueden leer los datos: el mail ${userEmail} no tiene permiso en las reglas de Firestore. Revisá que esté escrito igual que en Authentication, en minúsculas.`:'No se pudieron leer los datos ('+(e?.code||'error')+').',true)};
   const busy=()=>{const f=document.activeElement;return f&&f.closest?.('#main')&&(f.tagName==='INPUT'||f.tagName==='TEXTAREA')&&!f.id.startsWith('flt')};
   const O={includeMetadataChanges:true};
   subs.push(onSnapshot(doc(fs,'config','main'),O,s=>{if(s.exists()){const d=s.data();cfg={...DEF,...d,budget:{...(d.budget||{})}}}else cfg={...DEF};if(!s.metadata.fromCache)loaded.cfg=1;upd();busy()?renderHero():render()},err));
@@ -553,6 +557,6 @@ else{
 }
 }
 </script>
-<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+<script>if('serviceWorker' in navigator){const habia=!!navigator.serviceWorker.controller;let ya=0;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(habia&&!ya&&!document.querySelector('dialog[open]')){ya=1;location.reload()}});addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update()})}).catch(()=>{}))}</script>
 </body>
 </html>
