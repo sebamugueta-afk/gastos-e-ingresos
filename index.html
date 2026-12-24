@@ -71,6 +71,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 :root[data-theme=dark] .track span{background:#5fbf95}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .track span{background:#5fbf95}}
 .track span.over{background:var(--coral)!important}
+#bgFoto{position:fixed;inset:0;z-index:-1;background:center/cover no-repeat;opacity:0;pointer-events:none}
+.con-foto #bgFoto{opacity:.32}
+.con-foto header{background:color-mix(in srgb,var(--g) 80%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.con-foto .hero div{background:color-mix(in srgb,var(--g) 60%,transparent)}
+.con-foto .card,.con-foto table,.con-foto .empty{background:color-mix(in srgb,var(--bg) 84%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.con-foto table{border-radius:14px}
+.con-foto .track span:not(.over){background:light-dark(var(--g),var(--lime))}
+.con-foto #login{background:linear-gradient(color-mix(in srgb,var(--g) 70%,transparent),color-mix(in srgb,var(--g) 88%,transparent)),var(--foto) center/cover no-repeat}
+.con-foto main h2,.con-foto main>h3{text-shadow:0 0 12px var(--bg)}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{text-align:left;font-weight:600;color:var(--mut);font-size:13px;padding:8px 6px;border-bottom:1px solid var(--line)}
 td{padding:10px 6px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -102,6 +111,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<div id="bgFoto" aria-hidden="true"></div>
 <div id="login" hidden><form id="fLogin" novalidate>
  <svg class="lg" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#000"/><text x="32" y="42" text-anchor="middle" fill="#fff" font-family="Inter Tight,Inter,sans-serif" font-weight="700" font-size="28" letter-spacing="-1">SC</text></svg>
  <h1>Gastos e ingresos</h1>
@@ -321,6 +331,7 @@ function vAjustes(){
  <div class="card"><h3>Categorías de gastos</h3><label>Una por línea<textarea id="cCats" rows="10" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.cats.join('\n'))}</textarea></label></div>
  <div class="card"><h3>Categorías de ingresos</h3><label>Una por línea<textarea id="cIcats" rows="5" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.icats.join('\n'))}</textarea></label></div>
   <div class="card"><h3>Tu cuenta</h3><p style="margin:0 0 10px">Entraste como <b>${esc(userEmail)}</b></p><button class="btn sec" data-act="logout">Cerrar sesión</button></div>
+ <div class="card"><h3>Foto de fondo</h3><p class="mut" style="margin-top:0">Una foto de ustedes para el fondo de la app. Se ve en los dos celulares y los colores se ajustan solos a la foto.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="display:inline-flex;align-items:center;color:#fff">${fotoActual?'Cambiar foto':'Elegir foto'}<input id="fotoFile" type="file" accept="image/*" hidden></label>${fotoActual?'<button class="btn sec" data-act="quitarFoto">Quitar foto</button>':''}</div></div>
  <div class="card"><h3>Respaldo</h3><p class="mut" style="margin-top:0">Bajá una copia de todos los datos o cargá una copia guardada.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-act="export">Bajar respaldo</button><label class="btn sec" style="display:inline-flex;align-items:center;color:var(--ink)">Cargar respaldo<input id="impFile" type="file" accept="application/json,.json" hidden></label></div></div>
  </div><div style="margin-top:16px"><button class="btn" data-act="saveCfg">Guardar ajustes</button></div>`;
 }
@@ -430,6 +441,7 @@ document.addEventListener('click',async e=>{
   const c=b.dataset.c,v=balance()[c];abrirMov(null,'pago');$('mMon').value=c;$('mMonto').value=Math.round(Math.abs(v)*100)/100;$('mQuien').value=v>0?'p2':'p1';$('mDesc').value='Para saldar la cuenta';
  }
  if(act==='logout'&&confirmar('lo',b))fbLogout?.();
+ if(act==='quitarFoto'&&confirmar('qf',b)){if(db){db.collection('config').doc('foto').delete().catch(()=>status('No se pudo quitar la foto.'));status('Foto quitada.')}}
  if(act==='export')exportar();
  if(act==='saveCfg'){
   const lines=v=>[...new Set(v.split('\n').map(s=>s.trim()).filter(Boolean))];
@@ -442,6 +454,7 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',async e=>{
  const t=e.target;
  if(t.id==='impFile'&&t.files[0])importar(t.files[0]);
+ if(t.id==='fotoFile'&&t.files[0])subirFoto(t.files[0]);
  if(t.id==='fltC'){fltC=t.value;render()}
  if(t.id==='fltP'){fltP=t.value;render()}
  if(t.classList.contains('budIn')){
@@ -471,6 +484,37 @@ async function importar(f){
 }
 
 /* ---------- datos (Firebase) ---------- */
+/* ---------- foto de fondo y colores ---------- */
+let fotoActual='';const FKEY='gastos-foto';
+function hsl(r,g,b){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),l=(M+m)/2,d=M-m;let h=0,s=0;if(d){s=d/(1-Math.abs(2*l-1));h=M===r?((g-b)/d+6)%6:M===g?(b-r)/d+2:(r-g)/d+4;h*=60}return[h,s,l]}
+function paleta(im){
+ const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d');x.drawImage(im,0,0,48,48);
+ const d=x.getImageData(0,0,48,48).data,bins={};let ah=0,as=0,an=0;
+ for(let i=0;i<d.length;i+=4){const [h,s,l]=hsl(d[i],d[i+1],d[i+2]);if(l<.1||l>.92)continue;an++;as+=s;if(s<.2)continue;const k=Math.round(h/24)%15;const B=bins[k]||(bins[k]={w:0,h:0,s:0});const w=s*(1-Math.abs(l-.5));B.w+=w;B.h+=h*w;B.s+=s*w}
+ let best=null;for(const B of Object.values(bins))if(!best||B.w>best.w)best=B;
+ const h=best?best.h/best.w:150,s=best?Math.min(.6,best.s/best.w):Math.min(.25,as/Math.max(1,an));
+ const H=Math.round(h),S=Math.round(s*100);
+ return{g:`hsl(${H} ${S}% 21%)`,a:`hsl(${H} ${Math.max(45,S)}% 84%)`};
+}
+function aplicarFoto(src){
+ fotoActual=src||'';const r=document.documentElement,meta=document.querySelector('meta[name=theme-color]');
+ if(!src){r.classList.remove('con-foto');for(const v of['--g','--lime','--foto'])r.style.removeProperty(v);$('bgFoto').style.backgroundImage='';meta.content='#00463c';return}
+ const im=new Image();im.onload=()=>{if(fotoActual!==src)return;const p=paleta(im);r.style.setProperty('--g',p.g);r.style.setProperty('--lime',p.a);r.style.setProperty('--foto',`url("${src}")`);$('bgFoto').style.backgroundImage=`url("${src}")`;r.classList.add('con-foto');meta.content=p.g};im.src=src;
+}
+try{const f=localStorage.getItem(FKEY);if(f&&f.startsWith('data:image/'))aplicarFoto(f)}catch{}
+async function subirFoto(f){
+ if(!db){status('Iniciá sesión primero.');return}
+ status('Preparando la foto…');
+ const url=URL.createObjectURL(f),im=new Image();
+ const ok=await new Promise(res=>{im.onload=()=>res(1);im.onerror=()=>res(0);im.src=url});
+ if(!ok){URL.revokeObjectURL(url);status('No se pudo abrir esa imagen. Probá con otra (JPG o PNG).');return}
+ const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');
+ c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+ let q=.75,data=c.toDataURL('image/jpeg',q);while(data.length>650000&&q>.35){q-=.1;data=c.toDataURL('image/jpeg',q)}
+ try{localStorage.setItem(FKEY,data)}catch{}
+ aplicarFoto(data);guardar('config','foto',{img:data,ts:Date.now()});status('Foto guardada: los colores se ajustaron a la foto.');if(tab==='ajustes')render();
+}
+
 let fbLogout=null;
 render();
 if(!firebaseConfig?.apiKey){$('login').hidden=false;$('lErr').textContent='La app todavía no está conectada a la base de datos (falta config.js).';$('lBtn').disabled=true}
@@ -504,6 +548,7 @@ else{
   subs.push(onSnapshot(doc(fs,'config','main'),O,s=>{if(s.exists()){const d=s.data();cfg={...DEF,...d,budget:{...(d.budget||{})}}}else cfg={...DEF};if(!s.metadata.fromCache)loaded.cfg=1;upd();busy()?renderHero():render()},err));
   const sub=col=>subs.push(onSnapshot(collection(fs,col),O,s=>{const v=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));if(col==='movs')movs=v;else if(col==='deudas')deudas=v;else metas=v;if(!s.metadata.fromCache)loaded[col]=1;upd();busy()?renderHero():render()},err));
   ['movs','deudas','metas'].forEach(sub);
+  subs.push(onSnapshot(doc(fs,'config','foto'),s=>{const img=s.exists()?String(s.data().img||''):'';if(!img&&s.metadata.fromCache)return;if(img&&!img.startsWith('data:image/'))return;try{img?localStorage.setItem(FKEY,img):localStorage.removeItem(FKEY)}catch{}if(img!==fotoActual){aplicarFoto(img);if(tab==='ajustes'&&!busy())render()}},()=>{}));
  });
 }
 }
