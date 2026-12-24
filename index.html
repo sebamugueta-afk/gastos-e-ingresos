@@ -140,7 +140,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
    <button data-t="movimientos">Gastos e ingresos</button>
    <button data-t="deudas">Deudas y cuotas</button>
    <button data-t="presupuesto">Presupuesto</button>
-   <button data-t="metas">Ahorro y metas</button>
+   <button data-t="metas">Ahorros</button>
    <button data-t="ajustes">Ajustes</button>
   </nav>
  </div>
@@ -176,6 +176,15 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
  <div class="acts"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div>
 </form></dialog>
 
+<dialog id="dAh"><form id="fAh">
+ <h2 id="dAhT">Guardar plata</h2>
+ <div class="seg"><label><input type="radio" name="ahTipo" id="ahDep" value="deposito" checked><span>Guardar</span></label><label><input type="radio" name="ahTipo" id="ahRet" value="retiro"><span>Sacar</span></label></div>
+ <div class="two"><label>Monto<input id="ahMonto" type="number" step="0.01" min="0" inputmode="decimal" required></label><label>Moneda<select id="ahMon"><option>ARS</option><option>USD</option></select></label></div>
+ <div class="two"><label>Fecha<input id="ahFecha" type="date" required></label><label>De quién<select id="ahQuien"></select></label></div>
+ <label>Detalle<input id="ahDesc" type="text" placeholder="Ej: lo que sobró del mes"></label>
+ <div class="acts"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div>
+</form></dialog>
+
 <dialog id="dAporte"><form id="fAporte">
  <h2 id="dAporteT">Aportar a la meta</h2>
  <div class="two"><label>Monto<input id="aMonto" type="number" step="0.01" inputmode="decimal" required></label><label>Quién aporta<select id="aQuien"></select></label></div>
@@ -189,9 +198,9 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './config.js';
 {
-const APP_V='7 (24/12/2026)';
+const APP_V='8 (24/12/2026)';
 const DEF={p1:'Yo',p2:'Mi mujer',split:50,tc:1200,cats:['Supermercado','Alquiler / Expensas','Servicios','Transporte','Salud','Educación','Salidas','Ropa','Hogar','Mascotas','Tarjeta / Cuotas','Otros'],icats:['Sueldo','Extra','Otros ingresos'],budget:{}};
-let userEmail='',db=null,cfg={...DEF},movs=[],deudas=[],metas=[],loaded={cfg:0,movs:0,deudas:0,metas:0};
+let userEmail='',db=null,cfg={...DEF},movs=[],deudas=[],metas=[],ahorros=[],loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};
 let tab=(location.hash||'#resumen').slice(1),mes=hoyMes(),editId=null,aporteId=null,fltQ='',fltC='',fltP='';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -224,13 +233,14 @@ function porPersona(list){
  return a;
 }
 function gastoCat(list){const r={};for(const m of list)if(m.tipo==='gasto'){const k=m.cat||'Otros';r[k]=r[k]||{ARS:0,USD:0};r[k][m.moneda==='USD'?'USD':'ARS']+=num(m.monto)}return r}
+function saldoAh(){const r={ARS:0,USD:0};for(const a of ahorros){const c=a.moneda==='USD'?'USD':'ARS';r[c]+=(a.tipo==='retiro'?-1:1)*num(a.monto)}return r}
 function cuota(d){return num(d.total)/Math.max(1,num(d.cuotas))}
 function saldoDeuda(d){return Math.max(0,num(d.total)-cuota(d)*num(d.pagadas))}
 
 /* ---------- render ---------- */
 function renderHero(){
  const t=totales(delMes()),pp=porPersona(delMes());
- const ahARS=metas.filter(x=>x.moneda!=='USD').reduce((a,x)=>a+num(x.ahorrado),0),ahUSD=metas.filter(x=>x.moneda==='USD').reduce((a,x)=>a+num(x.ahorrado),0);
+ const sa=saldoAh(),enMetas=metas.some(x=>num(x.ahorrado)),ahARS=sa.ARS+metas.filter(x=>x.moneda!=='USD').reduce((a,x)=>a+num(x.ahorrado),0),ahUSD=sa.USD+metas.filter(x=>x.moneda==='USD').reduce((a,x)=>a+num(x.ahorrado),0);
  const deuARS=deudas.filter(d=>d.moneda!=='USD').reduce((s,d)=>s+saldoDeuda(d),0),deuUSD=deudas.filter(d=>d.moneda==='USD').reduce((s,d)=>s+saldoDeuda(d),0);
  const res=t.ARS.i-t.ARS.g;
  $('hero').innerHTML=[
@@ -239,7 +249,7 @@ function renderHero(){
   ['Resultado del mes',(res<0?'− ':'')+fm(Math.abs(res),'ARS'),res<0?'gastaron más de lo que entró':'lo que sobra en pesos'],
   ['Deudas pendientes',fm(deuARS,'ARS'),deuUSD?'+ '+fm(deuUSD,'USD'):'saldo total'],
   ['Gastos compartidos',fm(pp.ambos.ARS.g,'ARS'),pp.ambos.USD.g?'+ '+fm(pp.ambos.USD.g,'USD'):'de los dos'],
-  ['Ahorros',fm(ahARS,'ARS'),ahUSD?'+ '+fm(ahUSD,'USD'):metas.length?'en '+metas.length+(metas.length===1?' meta':' metas'):'cargá una meta']
+  ['Ahorros',fm(ahARS,'ARS'),ahUSD?'+ '+fm(ahUSD,'USD'):enMetas?'incluye las metas':'plata guardada']
  ].map(([a,b2,c])=>`<div><small>${a}</small><b>${b2}</b><i>${c}</i></div>`).join('');
  $('mesLbl').textContent=mesNombre(mes);
 }
@@ -268,9 +278,10 @@ function vResumen(){
  <div class="card"><h3>Próximos vencimientos</h3>
   ${prox.length?prox.map(d=>`<div class="row"><span>${esc(d.nombre)}<br><span class="mut">Día ${esc(d.dia||'—')} · cuota ${num(d.pagadas)+1} de ${esc(d.cuotas)}</span></span><b>${fm(cuota(d),d.moneda)}</b></div>`).join(''):'<p class="mut">No hay deudas pendientes.</p>'}
  </div>
- <div class="card"><h3>Metas de ahorro</h3>
-  ${metas.length?metas.map(t=>{const p=Math.min(100,num(t.ahorrado)/Math.max(1,num(t.objetivo))*100);return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(t.nombre)}</span><span>${p.toFixed(0)}%</span></div><div class="track"><span style="width:${p.toFixed(1)}%"></span></div></div>`}).join(''):'<p class="mut">Todavía no cargaron metas.</p>'}
- </div>
+ <div class="card"><h3>Ahorros</h3>${(()=>{const sa=saldoAh();return `<p class="big">${fm(sa.ARS,'ARS')}</p>${sa.USD?`<p><b>${fm(sa.USD,'USD')}</b></p>`:''}`})()}<p class="mut" style="margin-bottom:0">Plata guardada</p></div>
+ ${metas.length?`<div class="card"><h3>Metas de ahorro</h3>
+  ${metas.map(t=>{const p=Math.min(100,num(t.ahorrado)/Math.max(1,num(t.objetivo))*100);return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(t.nombre)}</span><span>${p.toFixed(0)}%</span></div><div class="track"><span style="width:${p.toFixed(1)}%"></span></div></div>`}).join('')}
+ </div>`:''}
  </div>
  <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="nuevoMov" data-tipo="gasto">+ Gasto</button><button class="btn sec" data-act="nuevoMov" data-tipo="ingreso">+ Ingreso</button></div>`;
 }
@@ -308,11 +319,15 @@ function vPresu(){
  <p class="note">Escribí el límite y salí del campo: se guarda solo. Las categorías se cambian en Ajustes.</p>`;
 }
 function vMetas(){
- return `<div class="bar"><h2>Ahorro y metas</h2><button class="btn" data-act="nuevaMeta">+ Meta</button></div>
+ const sa=saldoAh(),lst=ahorros.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(b.ts||0)-(a.ts||0));
+ return `<div class="bar"><h2>Ahorros</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="nuevoAh" data-tipo="deposito">+ Guardar plata</button><button class="btn sec" data-act="nuevoAh" data-tipo="retiro">Sacar plata</button></div></div>
+ <div class="grid"><div class="card"><h3>Plata guardada</h3><p class="big">${fm(sa.ARS,'ARS')}</p>${sa.USD?`<p class="big" style="font-size:22px">${fm(sa.USD,'USD')}</p>`:''}<p class="mut" style="margin-bottom:0">La plata que tienen guardada, sin destino fijo. Después deciden en qué usarla.</p></div>
+ <div class="card"><h3>Movimientos</h3>${lst.length?lst.slice(0,50).map(a=>`<div class="row"><span>${fdate(a.fecha)} · ${esc(pn(a.quien))}${a.desc?`<br><span class="mut">${esc(a.desc)}</span>`:''}</span><span style="text-align:right;white-space:nowrap"><b class="${a.tipo==='retiro'?'neg':'pos'}">${a.tipo==='retiro'?'− ':'+ '}${fm(a.monto,a.moneda)}</b><br><button class="btn sm sec" data-act="editAh" data-id="${esc(a.id)}">Editar</button> <button class="btn sm del" data-act="delAh" data-id="${esc(a.id)}">Borrar</button></span></div>`).join(''):'<p class="mut">Todavía no anotaron plata guardada. Tocá “Guardar plata”.</p>'}</div></div>
+ <div class="bar" style="margin-top:28px"><h2 style="font-size:20px">Metas <span class="mut" style="font-size:15px;font-weight:400">(opcional)</span></h2><button class="btn sec" data-act="nuevaMeta">+ Meta</button></div>
  ${metas.length?`<div class="grid">${metas.map(t=>{const o=num(t.objetivo),a=num(t.ahorrado),p=Math.min(100,a/Math.max(1,o)*100);let extra='';if(t.fecha&&a<o){const [y,m]=t.fecha.split('-').map(Number),[hy,hm]=hoy().split('-').map(Number),meses=(y-hy)*12+(m-hm);extra=meses>0?`Para llegar: ${fm((o-a)/meses,t.moneda)} por mes durante ${meses} ${meses===1?'mes':'meses'}`:'La fecha ya pasó'}
  return `<div class="card"><h3>${esc(t.nombre)}</h3><p class="big">${fm(a,t.moneda)} <span class="mut" style="font-size:16px">de ${fm(o,t.moneda)}</span></p><div class="track"><span style="width:${p.toFixed(1)}%"></span></div><p class="mut" style="margin:4px 0">${p.toFixed(0)}%${t.fecha?' · para el '+fdate(t.fecha):''}</p>${extra?`<p class="mut" style="margin:0">${extra}</p>`:''}${a>=o?'<p class="pos"><b>¡Meta cumplida!</b></p>':''}
  ${(t.hist||[]).length?`<details><summary class="mut">Aportes (${t.hist.length})</summary>${t.hist.slice().reverse().map(h=>`<div class="row"><span>${fdate(h.f)} · ${esc(pn(h.q))}</span><span>${fm(h.m,t.moneda)}</span></div>`).join('')}</details>`:''}
- <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="aportar" data-id="${esc(t.id)}">Aportar</button><button class="btn sm sec" data-act="editMeta" data-id="${esc(t.id)}">Editar</button><button class="btn sm del" data-act="delMeta" data-id="${esc(t.id)}">Borrar</button></div></div>`}).join('')}</div>`:'<div class="empty">Cargá una meta: un viaje, el auto, un fondo para emergencias…</div>'}`;
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="aportar" data-id="${esc(t.id)}">Aportar</button><button class="btn sm sec" data-act="editMeta" data-id="${esc(t.id)}">Editar</button><button class="btn sm del" data-act="delMeta" data-id="${esc(t.id)}">Borrar</button></div></div>`}).join('')}</div>`:'<p class="mut">Si algún día quieren juntar para algo puntual (un viaje, el auto), pueden crear una meta. No hace falta.</p>'}`;
 }
 function vAjustes(){
  return `<div class="bar"><h2>Ajustes</h2></div><div class="grid">
@@ -389,6 +404,20 @@ $('fMeta').addEventListener('submit',async e=>{
  const d={nombre:$('tNom').value.trim(),objetivo:num($('tObj').value),moneda:$('tMon').value,ahorrado:num($('tAh').value),fecha:$('tFecha').value,hist:old?.hist||[],ts:old?.ts||Date.now()};
  if(await guardar('metas',editId||nid(),d)){$('dMeta').close();status('Meta guardada.')}
 });
+function abrirAh(a,tipo){
+ editId=a?.id||null;const t=a?.tipo||tipo||'deposito';(t==='retiro'?$('ahRet'):$('ahDep')).checked=true;
+ $('dAhT').textContent=a?'Editar movimiento de ahorro':t==='retiro'?'Sacar plata':'Guardar plata';
+ personas($('ahQuien'),a?.quien||'ambos',true);$('ahQuien').querySelector('option[value=ambos]').textContent='Compartido';
+ $('ahMonto').value=a?.monto??'';$('ahMon').value=a?.moneda||'ARS';$('ahFecha').value=a?.fecha||hoy();$('ahDesc').value=a?.desc||'';
+ $('dAh').showModal();$('ahMonto').focus();
+}
+$('fAh').addEventListener('submit',e=>{
+ e.preventDefault();
+ const old=editId?ahorros.find(x=>x.id===editId):null;
+ const d={tipo:document.querySelector('input[name=ahTipo]:checked').value,monto:num($('ahMonto').value),moneda:$('ahMon').value,fecha:$('ahFecha').value,quien:$('ahQuien').value,desc:$('ahDesc').value.trim(),ts:old?.ts||Date.now()};
+ if(!(d.monto>0)){status('Poné un monto mayor a cero.');return}
+ if(guardar('ahorros',editId||nid(),d)){$('dAh').close();status(d.tipo==='retiro'?'Anotado: sacaron plata de los ahorros.':'Anotado: plata guardada.')}
+});
 $('fAporte').addEventListener('submit',async e=>{
  e.preventDefault();
  const t=metas.find(x=>x.id===aporteId);if(!t)return;
@@ -421,6 +450,9 @@ document.addEventListener('click',async e=>{
    status(`Cuota ${nd.pagadas} de ${d.cuotas} registrada y anotada como gasto.`);
   }
  }
+ if(act==='nuevoAh')abrirAh(null,b.dataset.tipo);
+ if(act==='editAh')abrirAh(ahorros.find(x=>x.id===id));
+ if(act==='delAh'&&confirmar('a'+id,b))borrar('ahorros',id,'Movimiento');
  if(act==='nuevaMeta')abrirMeta();
  if(act==='editMeta')abrirMeta(metas.find(t=>t.id===id));
  if(act==='delMeta'&&confirmar('t'+id,b))borrar('metas',id,'Meta');
@@ -453,7 +485,7 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==tab)
 
 /* ---------- respaldo ---------- */
 function exportar(){
- const data={app:'gastos-e-ingresos',fecha:hoy(),config:cfg,movs,deudas,metas};
+ const data={app:'gastos-e-ingresos',fecha:hoy(),config:cfg,movs,deudas,metas,ahorros};
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
  const a=document.createElement('a');a.href=url;a.download='respaldo-gastos-'+hoy()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
  status('Respaldo descargado.');
@@ -463,7 +495,7 @@ async function importar(f){
  if(!db){status('Iniciá sesión primero.');return}
  let n=0;
  if(d.config&&typeof d.config==='object'){const c={...d.config};delete c.id;guardar('config','main',{...DEF,...c})}
- for(const col of['movs','deudas','metas'])for(const r of (Array.isArray(d[col])?d[col]:[])){if(!r||!r.id)continue;const x={...r};delete x.id;guardar(col,String(r.id),x);n++}
+ for(const col of['movs','deudas','metas','ahorros'])for(const r of (Array.isArray(d[col])?d[col]:[])){if(!r||!r.id)continue;const x={...r};delete x.id;guardar(col,String(r.id),x);n++}
  status('Respaldo cargado: '+n+' registros.');
 }
 
@@ -520,18 +552,18 @@ else{
  });
  onAuthStateChanged(auth,u=>{
   subs.splice(0).forEach(f=>f());clearTimeout(tm);
-  if(!u){db=null;userEmail='';movs=[];deudas=[];metas=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0};$('login').hidden=false;status('');render();return}
+  if(!u){db=null;userEmail='';movs=[];deudas=[];metas=[];ahorros=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};$('login').hidden=false;status('');render();return}
   $('login').hidden=true;userEmail=u.email||'';
   db={collection:c=>({doc:id=>{const r=doc(fs,c,id);return{set:(d,m)=>m?setDoc(r,d,{merge:true}):setDoc(r,d),delete:()=>deleteDoc(r)}}})};
   status('Cargando datos…');
   tm=setTimeout(()=>status('Sin conexión: se muestra lo último guardado en este teléfono. Lo que cargues se sube cuando vuelva internet.'),10000);
-  const upd=()=>{if(loaded.cfg&&loaded.movs&&loaded.deudas&&loaded.metas){clearTimeout(tm);if(/Cargando|Sin conexión/.test($('status').textContent))status('')}};
+  const upd=()=>{if(loaded.cfg&&loaded.movs&&loaded.deudas&&loaded.metas&&loaded.ahorros){clearTimeout(tm);if(/Cargando|Sin conexión/.test($('status').textContent))status('')}};
   const err=e=>{clearTimeout(tm);status(e?.code==='permission-denied'?`No se pueden leer los datos: el mail ${userEmail} no tiene permiso en las reglas de Firestore. Revisá que esté escrito igual que en Authentication, en minúsculas.`:'No se pudieron leer los datos ('+(e?.code||'error')+').',true)};
   const busy=()=>{const f=document.activeElement;return f&&f.closest?.('#main')&&(f.tagName==='INPUT'||f.tagName==='TEXTAREA')&&!f.id.startsWith('flt')};
   const O={includeMetadataChanges:true};
   subs.push(onSnapshot(doc(fs,'config','main'),O,s=>{if(s.exists()){const d=s.data();cfg={...DEF,...d,budget:{...(d.budget||{})}}}else cfg={...DEF};if(!s.metadata.fromCache)loaded.cfg=1;upd();busy()?renderHero():render()},err));
-  const sub=col=>subs.push(onSnapshot(collection(fs,col),O,s=>{const v=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));if(col==='movs')movs=v;else if(col==='deudas')deudas=v;else metas=v;if(!s.metadata.fromCache)loaded[col]=1;upd();busy()?renderHero():render()},err));
-  ['movs','deudas','metas'].forEach(sub);
+  const sub=col=>subs.push(onSnapshot(collection(fs,col),O,s=>{const v=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));if(col==='movs')movs=v;else if(col==='deudas')deudas=v;else if(col==='ahorros')ahorros=v;else metas=v;if(!s.metadata.fromCache)loaded[col]=1;upd();busy()?renderHero():render()},err));
+  ['movs','deudas','metas','ahorros'].forEach(sub);
   subs.push(onSnapshot(doc(fs,'config','foto'),s=>{const img=s.exists()?String(s.data().img||''):'';if(!img&&s.metadata.fromCache)return;if(img&&!img.startsWith('data:image/'))return;try{img?localStorage.setItem(FKEY,img):localStorage.removeItem(FKEY)}catch{}if(img!==fotoActual){aplicarFoto(img);if(tab==='ajustes'&&!busy())render()}},()=>{}));
  });
 }
