@@ -1,0 +1,11 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      // Solo pueden leer y escribir las dos cuentas de la lista.
+      // Reemplazar por los dos mails reales al pegar estas reglas en Firebase.
+      allow read, write: if request.auth != null
+        && request.auth.token.email in ['MAIL_PERSONA_1', 'MAIL_PERSONA_2'];
+    }
+  }
+}
