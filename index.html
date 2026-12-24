@@ -104,6 +104,7 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .seg span{display:block;padding:10px}
 .seg input:checked+span{background:var(--g);color:#fff}
 .seg input:focus-visible+span{outline:3px solid var(--coral)}
+.pers+.pers{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .empty{padding:28px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:14px}
 .note{font-size:13px;color:var(--mut);margin-top:8px}
 #status{font-size:13px;color:var(--lime);padding:6px 0 0;min-height:1.4em}
@@ -148,14 +149,12 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 
 <dialog id="dMov"><form id="fMov">
  <h2 id="dMovT">Nuevo movimiento</h2>
- <div class="seg"><label><input type="radio" name="tipo" id="mTipoG" value="gasto" checked><span>Gasto</span></label><label><input type="radio" name="tipo" id="mTipoI" value="ingreso"><span>Ingreso</span></label><label><input type="radio" name="tipo" id="mTipoP" value="pago"><span>Pago entre nosotros</span></label></div>
+ <div class="seg"><label><input type="radio" name="tipo" id="mTipoG" value="gasto" checked><span>Gasto</span></label><label><input type="radio" name="tipo" id="mTipoI" value="ingreso"><span>Ingreso</span></label></div>
  <div class="two"><label>Monto<input id="mMonto" type="number" step="0.01" min="0" inputmode="decimal" required></label><label>Moneda<select id="mMon"><option>ARS</option><option>USD</option></select></label></div>
- <div class="two"><label>Fecha<input id="mFecha" type="date" required></label><label id="mQuienL">Quién pagó<select id="mQuien"></select></label></div>
+ <div class="two"><label>Fecha<input id="mFecha" type="date" required></label><label id="mQuienL">De quién es<select id="mQuien"></select></label></div>
  <label id="mCatL">Categoría<select id="mCat"></select></label>
  <label id="mMedioL">Medio de pago<select id="mMedio"><option>Efectivo</option><option>Débito</option><option>Crédito</option><option>Transferencia</option><option>Mercado Pago</option><option>Otro</option></select></label>
  <label>Detalle<input id="mDesc" type="text" placeholder="Ej: supermercado"></label>
- <label class="chk" id="mCompL"><input id="mComp" type="checkbox" checked> Gasto compartido (se reparte entre los dos)</label>
- <p class="note" id="mPagoNote" hidden>Registra plata que uno le pasa al otro para saldar la cuenta. No cuenta como gasto.</p>
  <div class="acts"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div>
 </form></dialog>
 
@@ -202,7 +201,9 @@ function addMes(m,k){let [y,mo]=m.split('-').map(Number);mo+=k;while(mo>12){mo-=
 const nf=new Intl.NumberFormat('es-AR',{maximumFractionDigits:2,minimumFractionDigits:0});
 const fm=(v,c)=>(c==='USD'?'US$ ':'$ ')+nf.format(Math.round((+v||0)*100)/100);
 const fdate=s=>{if(!s)return'';const [y,m,d]=s.split('-');return d+'/'+m+'/'+y.slice(2)};
-const pn=p=>p==='p2'?cfg.p2:cfg.p1;
+const pn=p=>p==='p2'?cfg.p2:p==='ambos'?'Compartido':cfg.p1;
+// de quién es un movimiento: p1, p2 o ambos (los gastos viejos marcados como compartidos cuentan como ambos)
+const dueno=m=>m.quien==='ambos'||(m.tipo==='gasto'&&m.comp)?'ambos':m.quien==='p2'?'p2':'p1';
 const otro=p=>p==='p1'?'p2':'p1';
 const num=v=>{const n=parseFloat(v);return isFinite(n)?n:0};
 const toARS=(v,c)=>c==='USD'?v*num(cfg.tc):v;
@@ -210,25 +211,15 @@ let toastT=0;
 function status(t,largo){$('status').textContent=t;const el=$('toast');if(!el)return;clearTimeout(toastT);if(!t||/^Cargando/.test(t)){el.hidden=true;return}el.textContent=t;el.hidden=false;el.classList.toggle('mal',/no se pudo|no tiene|no está|permiso|error|sin conexión/i.test(t));toastT=setTimeout(()=>el.hidden=true,largo?15000:4000)}
 
 /* ---------- cálculos ---------- */
-const delMes=()=>movs.filter(m=>(m.fecha||'').slice(0,7)===mes);
+const delMes=()=>movs.filter(m=>m.tipo!=='pago'&&(m.fecha||'').slice(0,7)===mes);
 function totales(list){
  const t={ARS:{g:0,i:0},USD:{g:0,i:0}};
  for(const m of list){const c=m.moneda==='USD'?'USD':'ARS';if(m.tipo==='gasto')t[c].g+=num(m.monto);else if(m.tipo==='ingreso')t[c].i+=num(m.monto)}
  return t;
 }
-// balance acumulado entre los dos, por moneda: positivo = p2 le debe a p1
-function balance(){
- const b={ARS:0,USD:0},s=num(cfg.split)/100;
- for(const m of movs){
-  const c=m.moneda==='USD'?'USD':'ARS',v=num(m.monto);
-  if(m.tipo==='gasto'&&m.comp){const share2=v*(1-s),share1=v*s;b[c]+=m.quien==='p1'?share2:-share1}
-  if(m.tipo==='pago')b[c]+=m.quien==='p2'?-v:v;
- }
- return b;
-}
-function aportes(list){
- const a={p1:{ARS:0,USD:0},p2:{ARS:0,USD:0}};
- for(const m of list)if(m.tipo==='gasto'){a[m.quien==='p2'?'p2':'p1'][m.moneda==='USD'?'USD':'ARS']+=num(m.monto)}
+function porPersona(list){
+ const z=()=>({ARS:{g:0,i:0},USD:{g:0,i:0}}),a={p1:z(),p2:z(),ambos:z()};
+ for(const m of list){if(m.tipo!=='gasto'&&m.tipo!=='ingreso')continue;a[dueno(m)][m.moneda==='USD'?'USD':'ARS'][m.tipo==='gasto'?'g':'i']+=num(m.monto)}
  return a;
 }
 function gastoCat(list){const r={};for(const m of list)if(m.tipo==='gasto'){const k=m.cat||'Otros';r[k]=r[k]||{ARS:0,USD:0};r[k][m.moneda==='USD'?'USD':'ARS']+=num(m.monto)}return r}
@@ -236,12 +227,8 @@ function cuota(d){return num(d.total)/Math.max(1,num(d.cuotas))}
 function saldoDeuda(d){return Math.max(0,num(d.total)-cuota(d)*num(d.pagadas))}
 
 /* ---------- render ---------- */
-function balTxt(v,c){
- if(Math.abs(v)<0.01)return'Están a mano';
- return v>0?`${esc(cfg.p2)} le debe ${fm(v,c)} a ${esc(cfg.p1)}`:`${esc(cfg.p1)} le debe ${fm(-v,c)} a ${esc(cfg.p2)}`;
-}
 function renderHero(){
- const t=totales(delMes()),b=balance();
+ const t=totales(delMes()),pp=porPersona(delMes());
  const deuARS=deudas.filter(d=>d.moneda!=='USD').reduce((s,d)=>s+saldoDeuda(d),0),deuUSD=deudas.filter(d=>d.moneda==='USD').reduce((s,d)=>s+saldoDeuda(d),0);
  const res=t.ARS.i-t.ARS.g;
  $('hero').innerHTML=[
@@ -249,7 +236,7 @@ function renderHero(){
   ['Ingresos del mes',fm(t.ARS.i,'ARS'),t.USD.i?'+ '+fm(t.USD.i,'USD'):'en pesos'],
   ['Resultado del mes',(res<0?'− ':'')+fm(Math.abs(res),'ARS'),res<0?'gastaron más de lo que entró':'lo que sobra en pesos'],
   ['Deudas pendientes',fm(deuARS,'ARS'),deuUSD?'+ '+fm(deuUSD,'USD'):'saldo total'],
-  ['Cuenta entre ustedes',Math.abs(b.ARS)<0.01?'A mano':fm(Math.abs(b.ARS),'ARS'),Math.abs(b.ARS)<0.01?'en pesos':balTxt(b.ARS,'ARS').replace(/ le debe .*? a /,' → ')]
+  ['Gastos compartidos',fm(pp.ambos.ARS.g,'ARS'),pp.ambos.USD.g?'+ '+fm(pp.ambos.USD.g,'USD'):'de los dos']
  ].map(([a,b2,c])=>`<div><small>${a}</small><b>${b2}</b><i>${c}</i></div>`).join('');
  $('mesLbl').textContent=mesNombre(mes);
 }
@@ -262,20 +249,15 @@ function render(){
  if(focus&&$(focus)&&focus.startsWith('flt')){$(focus).focus();if($(focus).setSelectionRange&&$(focus).type==='search'){const l=$(focus).value.length;$(focus).setSelectionRange(l,l)}}
 }
 function vResumen(){
- const l=delMes(),a=aportes(l),b=balance(),gc=gastoCat(l),bud=cfg.budget||{};
+ const l=delMes(),pp=porPersona(l),gc=gastoCat(l),bud=cfg.budget||{};
  const cats=Object.entries(gc).sort((x,y)=>toARS(y[1].USD,'USD')+y[1].ARS-(toARS(x[1].USD,'USD')+x[1].ARS));
  const maxC=Math.max(1,...cats.map(([,v])=>v.ARS+toARS(v.USD,'USD')));
- const tot1=a.p1.ARS+toARS(a.p1.USD,'USD'),tot2=a.p2.ARS+toARS(a.p2.USD,'USD'),tt=Math.max(1,tot1+tot2);
+ const gt=k=>pp[k].ARS.g+toARS(pp[k].USD.g,'USD'),tt=Math.max(1,gt('p1')+gt('p2')+gt('ambos'));
  const prox=deudas.filter(d=>saldoDeuda(d)>0.01).sort((x,y)=>(num(x.dia)||99)-(num(y.dia)||99)).slice(0,5);
  return `<div class="grid">
- <div class="card"><h3>Cuenta entre ustedes</h3>
-  <p class="big">${balTxt(b.ARS,'ARS')}</p>${Math.abs(b.USD)>=0.01?`<p><b>${balTxt(b.USD,'USD')}</b></p>`:''}
-  <p class="mut">Suma todos los gastos compartidos (reparto ${num(cfg.split)}% / ${100-num(cfg.split)}%) menos los pagos entre ustedes.</p>
-  ${Math.abs(b.ARS)>=0.01?`<button class="btn sm" data-act="saldar" data-c="ARS">Registrar pago para saldar</button>`:''}
- </div>
- <div class="card"><h3>Quién pagó qué este mes</h3>
-  ${['p1','p2'].map(p=>{const v=p==='p1'?tot1:tot2;return `<div><div class="row"><span>${esc(pn(p))}</span><b>${fm(a[p].ARS,'ARS')}${a[p].USD?' · '+fm(a[p].USD,'USD'):''}</b></div><div class="track"><span style="width:${(v/tt*100).toFixed(1)}%"></span></div></div>`}).join('')}
-  <p class="note">Los dólares se suman a la barra al tipo de cambio de Ajustes (${fm(cfg.tc,'ARS')}).</p>
+ <div class="card"><h3>Cada uno este mes</h3>
+  ${['p1','p2','ambos'].map(k=>{const x=pp[k],res=x.ARS.i-x.ARS.g;return `<div class="pers"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(pn(k))}</b><b class="${res<0?'neg':'pos'}">${res<0?'− ':''}${fm(Math.abs(res),'ARS')}</b></div><div class="mut" style="display:flex;gap:4px 16px;flex-wrap:wrap"><span>Ingresos ${fm(x.ARS.i,'ARS')}</span><span>Gastos ${fm(x.ARS.g,'ARS')}</span></div>${x.USD.i||x.USD.g?`<div class="mut">En dólares: ingresos ${fm(x.USD.i,'USD')} · gastos ${fm(x.USD.g,'USD')}</div>`:''}<div class="track" title="Parte de los gastos del mes"><span style="width:${(gt(k)/tt*100).toFixed(1)}%"></span></div></div>`}).join('')}
+  <p class="note">A la derecha: ingresos menos gastos, en pesos. La barra muestra qué parte de los gastos del mes es de cada uno.</p>
  </div>
  <div class="card"><h3>En qué se fue la plata</h3>
   ${cats.length?cats.map(([k,v])=>{const tot=v.ARS+toARS(v.USD,'USD'),lim=num(bud[k]?.ARS);return `<div style="margin-bottom:8px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(k)}</span><span>${fm(v.ARS,'ARS')}${v.USD?' · '+fm(v.USD,'USD'):''}</span></div><div class="track"><span class="${lim&&v.ARS>lim?'over':''}" style="width:${(tot/maxC*100).toFixed(1)}%"></span></div>${lim&&v.ARS>lim?`<span class="mut neg">Se pasaron del presupuesto por ${fm(v.ARS-lim,'ARS')}</span>`:''}</div>`}).join(''):'<p class="mut">Todavía no hay gastos este mes.</p>'}
@@ -292,12 +274,12 @@ function vResumen(){
 function vMovs(){
  let l=delMes().slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(b.ts||0)-(a.ts||0));
  if(fltC)l=l.filter(m=>m.cat===fltC);
- if(fltP)l=l.filter(m=>m.quien===fltP);
+ if(fltP)l=l.filter(m=>dueno(m)===fltP);
  if(fltQ){const q=fltQ.toLowerCase();l=l.filter(m=>[m.desc,m.cat,m.medio].join(' ').toLowerCase().includes(q))}
  const allCats=[...new Set([...cfg.cats,...cfg.icats,...movs.map(m=>m.cat).filter(Boolean)])];
- return `<div class="bar"><h2>Gastos e ingresos</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="nuevoMov" data-tipo="gasto">+ Gasto</button><button class="btn sec" data-act="nuevoMov" data-tipo="ingreso">+ Ingreso</button><button class="btn sec" data-act="nuevoMov" data-tipo="pago">Pago entre nosotros</button></div></div>
- <div class="filters"><input id="fltQ" type="search" placeholder="Buscar" value="${esc(fltQ)}" aria-label="Buscar"><select id="fltC" aria-label="Categoría"><option value="">Todas las categorías</option>${allCats.map(c=>`<option ${c===fltC?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="fltP" aria-label="Persona"><option value="">Los dos</option><option value="p1" ${fltP==='p1'?'selected':''}>${esc(cfg.p1)}</option><option value="p2" ${fltP==='p2'?'selected':''}>${esc(cfg.p2)}</option></select></div>
- ${l.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Detalle</th><th>Categoría</th><th>Quién</th><th class="n">Monto</th><th></th></tr></thead><tbody>${l.map(m=>`<tr><td>${fdate(m.fecha)}</td><td>${esc(m.desc||'—')}${m.medio&&m.tipo!=='pago'?`<br><span class="mut">${esc(m.medio)}</span>`:''}</td><td>${m.tipo==='pago'?'<span class="tag">Pago entre ustedes</span>':esc(m.cat||'')}${m.tipo==='gasto'&&!m.comp?' <span class="tag">personal</span>':''}</td><td>${m.tipo==='pago'?esc(pn(m.quien))+' → '+esc(pn(otro(m.quien))):esc(pn(m.quien))}</td><td class="n ${m.tipo==='ingreso'?'pos':m.tipo==='gasto'?'':'mut'}">${m.tipo==='ingreso'?'+ ':m.tipo==='gasto'?'− ':''}${fm(m.monto,m.moneda)}</td><td class="n"><button class="btn sm sec" data-act="editMov" data-id="${esc(m.id)}">Editar</button> <button class="btn sm del" data-act="delMov" data-id="${esc(m.id)}" aria-label="Borrar">Borrar</button></td></tr>`).join('')}</tbody></table>`:`<div class="empty">No hay movimientos en ${mesNombre(mes)}${fltQ||fltC||fltP?' con esos filtros':''}.</div>`}`;
+ return `<div class="bar"><h2>Gastos e ingresos</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="nuevoMov" data-tipo="gasto">+ Gasto</button><button class="btn sec" data-act="nuevoMov" data-tipo="ingreso">+ Ingreso</button></div></div>
+ <div class="filters"><input id="fltQ" type="search" placeholder="Buscar" value="${esc(fltQ)}" aria-label="Buscar"><select id="fltC" aria-label="Categoría"><option value="">Todas las categorías</option>${allCats.map(c=>`<option ${c===fltC?'selected':''}>${esc(c)}</option>`).join('')}</select><select id="fltP" aria-label="Persona"><option value="">De todos</option><option value="p1" ${fltP==='p1'?'selected':''}>${esc(cfg.p1)}</option><option value="p2" ${fltP==='p2'?'selected':''}>${esc(cfg.p2)}</option><option value="ambos" ${fltP==='ambos'?'selected':''}>Compartido</option></select></div>
+ ${l.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Detalle</th><th>Categoría</th><th>De quién</th><th class="n">Monto</th><th></th></tr></thead><tbody>${l.map(m=>`<tr><td>${fdate(m.fecha)}</td><td>${esc(m.desc||'—')}${m.medio?`<br><span class="mut">${esc(m.medio)}</span>`:''}</td><td>${esc(m.cat||'')}</td><td>${dueno(m)==='ambos'?'<span class="tag">Compartido</span>':esc(pn(dueno(m)))}</td><td class="n ${m.tipo==='ingreso'?'pos':''}">${m.tipo==='ingreso'?'+ ':'− '}${fm(m.monto,m.moneda)}</td><td class="n"><button class="btn sm sec" data-act="editMov" data-id="${esc(m.id)}">Editar</button> <button class="btn sm del" data-act="delMov" data-id="${esc(m.id)}" aria-label="Borrar">Borrar</button></td></tr>`).join('')}</tbody></table>`:`<div class="empty">No hay movimientos en ${mesNombre(mes)}${fltQ||fltC||fltP?' con esos filtros':''}.</div>`}`;
 }
 function vDeudas(){
  const act=deudas.filter(d=>saldoDeuda(d)>0.01),fin=deudas.filter(d=>saldoDeuda(d)<=0.01);
@@ -331,7 +313,7 @@ function vMetas(){
 }
 function vAjustes(){
  return `<div class="bar"><h2>Ajustes</h2></div><div class="grid">
- <div class="card"><h3>Ustedes dos</h3><div style="display:grid;gap:10px"><label>Nombre de la persona 1<input id="cP1" value="${esc(cfg.p1)}"></label><label>Nombre de la persona 2<input id="cP2" value="${esc(cfg.p2)}"></label><label>Cuánto pone la persona 1 de cada gasto compartido (%)<input id="cSplit" type="number" min="0" max="100" value="${esc(cfg.split)}"></label></div><p class="note">Con 50% se reparte mitad y mitad. Si uno gana más, pueden poner por ejemplo 60.</p></div>
+ <div class="card"><h3>Ustedes dos</h3><div style="display:grid;gap:10px"><label>Nombre de la persona 1<input id="cP1" value="${esc(cfg.p1)}"></label><label>Nombre de la persona 2<input id="cP2" value="${esc(cfg.p2)}"></label></div></div>
  <div class="card"><h3>Dólar</h3><label>Tipo de cambio (pesos por dólar)<input id="cTc" type="number" min="0" step="1" value="${esc(cfg.tc)}"></label><p class="note">Solo se usa para comparar en las barras; los totales se muestran separados por moneda.</p></div>
  <div class="card"><h3>Categorías de gastos</h3><label>Una por línea<textarea id="cCats" rows="10" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.cats.join('\n'))}</textarea></label></div>
  <div class="card"><h3>Categorías de ingresos</h3><label>Una por línea<textarea id="cIcats" rows="5" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.icats.join('\n'))}</textarea></label></div>
@@ -346,18 +328,16 @@ function opts(sel,list,val){sel.innerHTML=list.map(v=>`<option ${v===val?'select
 function personas(sel,val,ambos){sel.innerHTML=`<option value="p1">${esc(cfg.p1)}</option><option value="p2">${esc(cfg.p2)}</option>${ambos?'<option value="ambos">Los dos</option>':''}`;sel.value=val||'p1'}
 function tipoMov(){
  const t=document.querySelector('input[name=tipo]:checked').value;
- $('mCatL').hidden=t==='pago';$('mMedioL').hidden=t==='pago';$('mCompL').hidden=t!=='gasto';$('mPagoNote').hidden=t!=='pago';
- $('mQuienL').firstChild.textContent=t==='ingreso'?'Quién cobró':t==='pago'?'Quién le paga al otro':'Quién pagó';
  const cur=$('mCat').value;opts($('mCat'),t==='ingreso'?cfg.icats:cfg.cats,cur);
 }
 function abrirMov(m,tipo){
  editId=m?.id||null;$('dMovT').textContent=m?'Editar movimiento':'Nuevo movimiento';
- const t=m?.tipo||tipo||'gasto';({gasto:$('mTipoG'),ingreso:$('mTipoI'),pago:$('mTipoP')})[t].checked=true;
- personas($('mQuien'),m?.quien);
+ const t=m?.tipo==='ingreso'||(!m&&tipo==='ingreso')?'ingreso':'gasto';(t==='ingreso'?$('mTipoI'):$('mTipoG')).checked=true;
+ personas($('mQuien'),m?dueno(m):t==='gasto'?'ambos':'p1',true);$('mQuien').querySelector('option[value=ambos]').textContent='Compartido';
  $('mMonto').value=m?.monto??'';$('mMon').value=m?.moneda||'ARS';
  $('mFecha').value=m?.fecha||(mes===hoyMes()?hoy():mes+'-01');
  $('mCat').innerHTML='';tipoMov();if(m?.cat){if(![...$('mCat').options].some(o=>o.value===m.cat))$('mCat').insertAdjacentHTML('beforeend',`<option>${esc(m.cat)}</option>`);$('mCat').value=m.cat}
- $('mMedio').value=m?.medio||'Efectivo';$('mDesc').value=m?.desc||'';$('mComp').checked=m?m.comp!==false:true;
+ $('mMedio').value=m?.medio||'Efectivo';$('mDesc').value=m?.desc||'';
  $('dMov').showModal();$('mMonto').focus();
 }
 function abrirDeuda(d){
@@ -389,7 +369,7 @@ $('fMov').addEventListener('submit',async e=>{
  e.preventDefault();
  const tipo=document.querySelector('input[name=tipo]:checked').value;
  const old=editId?movs.find(m=>m.id===editId):null;
- const d={tipo,monto:num($('mMonto').value),moneda:$('mMon').value,fecha:$('mFecha').value,quien:$('mQuien').value,cat:tipo==='pago'?'':$('mCat').value,medio:tipo==='pago'?'':$('mMedio').value,desc:$('mDesc').value.trim(),comp:tipo==='gasto'?$('mComp').checked:false,ts:old?.ts||Date.now()};
+ const d={tipo,monto:num($('mMonto').value),moneda:$('mMon').value,fecha:$('mFecha').value,quien:$('mQuien').value,cat:$('mCat').value,medio:$('mMedio').value,desc:$('mDesc').value.trim(),comp:$('mQuien').value==='ambos',ts:old?.ts||Date.now()};
  if(old?.deuda)d.deuda=old.deuda;
  if(!(d.monto>0)){status('Poné un monto mayor a cero.');return}
  if(await guardar('movs',editId||nid(),d)){$('dMov').close();status('Movimiento guardado.');if(d.fecha.slice(0,7)!==mes){mes=d.fecha.slice(0,7);render()}}
@@ -434,7 +414,7 @@ document.addEventListener('click',async e=>{
   const d=deudas.find(x=>x.id===id);if(!d)return;b.disabled=true;
   const nd={...d,pagadas:Math.min(num(d.cuotas),num(d.pagadas)+1)};delete nd.id;
   if(await guardar('deudas',id,nd)){
-   await guardar('movs',nid(),{tipo:'gasto',monto:Math.round(cuota(d)*100)/100,moneda:d.moneda||'ARS',fecha:hoy(),quien:d.quien==='p2'?'p2':'p1',cat:d.cat||'Tarjeta / Cuotas',medio:'Otro',desc:`${d.nombre} – cuota ${nd.pagadas}/${d.cuotas}`,comp:d.quien==='ambos',deuda:id,ts:Date.now()});
+   await guardar('movs',nid(),{tipo:'gasto',monto:Math.round(cuota(d)*100)/100,moneda:d.moneda||'ARS',fecha:hoy(),quien:d.quien==='p2'?'p2':d.quien==='p1'?'p1':'ambos',cat:d.cat||'Tarjeta / Cuotas',medio:'Otro',desc:`${d.nombre} – cuota ${nd.pagadas}/${d.cuotas}`,comp:d.quien==='ambos',deuda:id,ts:Date.now()});
    status(`Cuota ${nd.pagadas} de ${d.cuotas} registrada y anotada como gasto.`);
   }
  }
@@ -442,15 +422,12 @@ document.addEventListener('click',async e=>{
  if(act==='editMeta')abrirMeta(metas.find(t=>t.id===id));
  if(act==='delMeta'&&confirmar('t'+id,b))borrar('metas',id,'Meta');
  if(act==='aportar'){aporteId=id;const t=metas.find(x=>x.id===id);$('dAporteT').textContent='Aportar a: '+(t?.nombre||'');$('aMonto').value='';personas($('aQuien'),'p1');$('dAporte').showModal();$('aMonto').focus()}
- if(act==='saldar'){
-  const c=b.dataset.c,v=balance()[c];abrirMov(null,'pago');$('mMon').value=c;$('mMonto').value=Math.round(Math.abs(v)*100)/100;$('mQuien').value=v>0?'p2':'p1';$('mDesc').value='Para saldar la cuenta';
- }
  if(act==='logout'&&confirmar('lo',b))fbLogout?.();
  if(act==='quitarFoto'&&confirmar('qf',b)){if(db){db.collection('config').doc('foto').delete().catch(()=>status('No se pudo quitar la foto.'));status('Foto quitada.')}}
  if(act==='export')exportar();
  if(act==='saveCfg'){
   const lines=v=>[...new Set(v.split('\n').map(s=>s.trim()).filter(Boolean))];
-  const n={p1:$('cP1').value.trim()||'Persona 1',p2:$('cP2').value.trim()||'Persona 2',split:Math.min(100,Math.max(0,num($('cSplit').value))),tc:num($('cTc').value),cats:lines($('cCats').value),icats:lines($('cIcats').value)};
+  const n={p1:$('cP1').value.trim()||'Persona 1',p2:$('cP2').value.trim()||'Persona 2',tc:num($('cTc').value),cats:lines($('cCats').value),icats:lines($('cIcats').value)};
   if(!n.cats.length)n.cats=['Otros'];if(!n.icats.length)n.icats=['Otros ingresos'];
   cfg={...cfg,...n};
   if(guardar('config','main',n,true)){status('Ajustes guardados.');render()}
