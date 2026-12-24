@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra rápido y sin internet.
 // Siempre intenta bajar la última versión primero, así los cambios llegan solos.
-const CACHE = 'gastos-v9';
+const CACHE = 'gastos-v10';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -22,7 +22,9 @@ self.addEventListener('fetch', e => {
   const fuente = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (propio) {
     // Primero la red (versión nueva); si no hay internet, lo guardado.
-    e.respondWith(fetch(req, {cache: 'no-store'}).then(r => {
+    // Con un parámetro único se saltea cualquier copia vieja (del celular o de GitHub).
+    const fresca = new URL(req.url); fresca.searchParams.set('_', Date.now());
+    e.respondWith(fetch(fresca, {cache: 'no-store'}).then(r => {
       if (r.ok) { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); }
       return r;
     }).catch(() => caches.match(req, {ignoreSearch: true}).then(r => r || caches.match('./index.html'))));

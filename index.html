@@ -201,7 +201,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './config.js';
 {
-const APP_V='9 (24/12/2026)';
+const APP_V='10 (24/12/2026)';
 // la app queda fija: sin zoom con dos dedos ni con doble toque
 for(const ev of['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
@@ -337,7 +337,9 @@ function vMetas(){
  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sm" data-act="aportar" data-id="${esc(t.id)}">Aportar</button><button class="btn sm sec" data-act="editMeta" data-id="${esc(t.id)}">Editar</button><button class="btn sm del" data-act="delMeta" data-id="${esc(t.id)}">Borrar</button></div></div>`}).join('')}</div>`:'<p class="mut">Si algún día quieren juntar para algo puntual (un viaje, el auto), pueden crear una meta. No hace falta.</p>'}`;
 }
 function vAjustes(){
- return `<div class="bar"><h2>Ajustes</h2></div><div class="grid">
+ const pendiente=Object.values(pend).some(Boolean),todo=Object.values(loaded).every(Boolean);
+ return `<div class="bar"><h2>Ajustes</h2><span class="tag">Versión ${APP_V}</span></div>
+ <p class="${pendiente?'neg':'mut'}" style="margin-top:-4px">${pendiente?'Hay cambios que todavía no se subieron a la nube (falta conexión). No cierres la app.':todo?'✓ Todo guardado en la nube.':'Conectando con la nube…'}</p><div class="grid">
  <div class="card"><h3>Ustedes dos</h3><div style="display:grid;gap:10px"><label>Nombre de la persona 1<input id="cP1" value="${esc(cfg.p1)}"></label><label>Nombre de la persona 2<input id="cP2" value="${esc(cfg.p2)}"></label></div></div>
  <div class="card"><h3>Dólar</h3><label>Tipo de cambio (pesos por dólar)<input id="cTc" type="number" min="0" step="1" value="${esc(cfg.tc)}"></label><p class="note">Solo se usa para comparar en las barras; los totales se muestran separados por moneda.</p></div>
  <div class="card"><h3>Categorías de gastos</h3><label>Una por línea<textarea id="cCats" rows="10" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.cats.join('\n'))}</textarea></label></div>
@@ -471,8 +473,8 @@ document.addEventListener('click',async e=>{
   const lines=v=>[...new Set(v.split('\n').map(s=>s.trim()).filter(Boolean))];
   const n={p1:$('cP1').value.trim()||'Persona 1',p2:$('cP2').value.trim()||'Persona 2',tc:num($('cTc').value),cats:lines($('cCats').value),icats:lines($('cIcats').value)};
   if(!n.cats.length)n.cats=['Otros'];if(!n.icats.length)n.icats=['Otros ingresos'];
-  cfg={...cfg,...n};
-  if(guardar('config','main',n,true)){status('Ajustes guardados.');render()}
+  cfg={...cfg,...n};nom={p1:n.p1,p2:n.p2};
+  if(guardar('config','main',n,true)){guardar('config','nombres',{...nom,ts:Date.now()});status('Ajustes guardados.');render()}
  }
 });
 document.addEventListener('change',async e=>{
@@ -538,7 +540,14 @@ async function subirFoto(f){
  aplicarFoto(data);guardar('config','foto',{img:data,ts:Date.now()});status('Foto guardada: los colores se ajustaron a la foto.');if(tab==='ajustes')render();
 }
 
-let fbLogout=null;
+let fbLogout=null,nom=null;const pend={};
+async function chequearVersion(){
+ try{const t=await (await fetch('index.html?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const APP_V='([^']+)'/);
+  const f=document.activeElement,escribiendo=f&&(f.tagName==='INPUT'||f.tagName==='TEXTAREA');
+  if(m&&m[1]!==APP_V&&!document.querySelector('dialog[open]')&&!escribiendo)location.reload()}catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chequearVersion()});
+setTimeout(chequearVersion,4000);
 render();
 if(!firebaseConfig?.apiKey){$('login').hidden=false;$('lErr').textContent='La app todavía no está conectada a la base de datos (falta config.js).';$('lBtn').disabled=true}
 else{
@@ -559,7 +568,7 @@ else{
  });
  onAuthStateChanged(auth,u=>{
   subs.splice(0).forEach(f=>f());clearTimeout(tm);
-  if(!u){db=null;userEmail='';movs=[];deudas=[];metas=[];ahorros=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};$('login').hidden=false;status('');render();return}
+  if(!u){nom=null;db=null;userEmail='';movs=[];deudas=[];metas=[];ahorros=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};$('login').hidden=false;status('');render();return}
   $('login').hidden=true;userEmail=u.email||'';
   db={collection:c=>({doc:id=>{const r=doc(fs,c,id);return{set:(d,m)=>m?setDoc(r,d,{merge:true}):setDoc(r,d),delete:()=>deleteDoc(r)}}})};
   status('Cargando datos…');
@@ -568,8 +577,9 @@ else{
   const err=e=>{clearTimeout(tm);status(e?.code==='permission-denied'?`No se pueden leer los datos: el mail ${userEmail} no tiene permiso en las reglas de Firestore. Revisá que esté escrito igual que en Authentication, en minúsculas.`:'No se pudieron leer los datos ('+(e?.code||'error')+').',true)};
   const busy=()=>{const f=document.activeElement;return f&&f.closest?.('#main')&&(f.tagName==='INPUT'||f.tagName==='TEXTAREA')&&!f.id.startsWith('flt')};
   const O={includeMetadataChanges:true};
-  subs.push(onSnapshot(doc(fs,'config','main'),O,s=>{if(s.exists()){const d=s.data();cfg={...DEF,...d,budget:{...(d.budget||{})}}}else cfg={...DEF};if(!s.metadata.fromCache)loaded.cfg=1;upd();busy()?renderHero():render()},err));
-  const sub=col=>subs.push(onSnapshot(collection(fs,col),O,s=>{const v=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));if(col==='movs')movs=v;else if(col==='deudas')deudas=v;else if(col==='ahorros')ahorros=v;else metas=v;if(!s.metadata.fromCache)loaded[col]=1;upd();busy()?renderHero():render()},err));
+  subs.push(onSnapshot(doc(fs,'config','nombres'),O,s=>{pend.nombres=s.metadata.hasPendingWrites;if(s.exists()){const d=s.data();if(d.p1||d.p2){nom={p1:String(d.p1||cfg.p1),p2:String(d.p2||cfg.p2)};Object.assign(cfg,nom);busy()?renderHero():render()}}},()=>{}));
+  subs.push(onSnapshot(doc(fs,'config','main'),O,s=>{pend.cfg=s.metadata.hasPendingWrites;if(s.exists()){const d=s.data();cfg={...DEF,...d,budget:{...(d.budget||{})}}}else cfg={...DEF};if(nom)Object.assign(cfg,nom);if(!s.metadata.fromCache)loaded.cfg=1;upd();busy()?renderHero():render()},err));
+  const sub=col=>subs.push(onSnapshot(collection(fs,col),O,s=>{pend[col]=s.metadata.hasPendingWrites;const v=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));if(col==='movs')movs=v;else if(col==='deudas')deudas=v;else if(col==='ahorros')ahorros=v;else metas=v;if(!s.metadata.fromCache)loaded[col]=1;upd();busy()?renderHero():render()},err));
   ['movs','deudas','metas','ahorros'].forEach(sub);
   subs.push(onSnapshot(doc(fs,'config','foto'),s=>{const img=s.exists()?String(s.data().img||''):'';if(!img&&s.metadata.fromCache)return;if(img&&!img.startsWith('data:image/'))return;try{img?localStorage.setItem(FKEY,img):localStorage.removeItem(FKEY)}catch{}if(img!==fotoActual){aplicarFoto(img);if(tab==='ajustes'&&!busy())render()}},()=>{}));
  });
