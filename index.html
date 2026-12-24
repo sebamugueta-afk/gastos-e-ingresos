@@ -189,7 +189,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './config.js';
 {
-const APP_V='6 (24/12/2026)';
+const APP_V='7 (24/12/2026)';
 const DEF={p1:'Yo',p2:'Mi mujer',split:50,tc:1200,cats:['Supermercado','Alquiler / Expensas','Servicios','Transporte','Salud','Educación','Salidas','Ropa','Hogar','Mascotas','Tarjeta / Cuotas','Otros'],icats:['Sueldo','Extra','Otros ingresos'],budget:{}};
 let userEmail='',db=null,cfg={...DEF},movs=[],deudas=[],metas=[],loaded={cfg:0,movs:0,deudas:0,metas:0};
 let tab=(location.hash||'#resumen').slice(1),mes=hoyMes(),editId=null,aporteId=null,fltQ='',fltC='',fltP='';
@@ -230,6 +230,7 @@ function saldoDeuda(d){return Math.max(0,num(d.total)-cuota(d)*num(d.pagadas))}
 /* ---------- render ---------- */
 function renderHero(){
  const t=totales(delMes()),pp=porPersona(delMes());
+ const ahARS=metas.filter(x=>x.moneda!=='USD').reduce((a,x)=>a+num(x.ahorrado),0),ahUSD=metas.filter(x=>x.moneda==='USD').reduce((a,x)=>a+num(x.ahorrado),0);
  const deuARS=deudas.filter(d=>d.moneda!=='USD').reduce((s,d)=>s+saldoDeuda(d),0),deuUSD=deudas.filter(d=>d.moneda==='USD').reduce((s,d)=>s+saldoDeuda(d),0);
  const res=t.ARS.i-t.ARS.g;
  $('hero').innerHTML=[
@@ -237,7 +238,8 @@ function renderHero(){
   ['Ingresos del mes',fm(t.ARS.i,'ARS'),t.USD.i?'+ '+fm(t.USD.i,'USD'):'en pesos'],
   ['Resultado del mes',(res<0?'− ':'')+fm(Math.abs(res),'ARS'),res<0?'gastaron más de lo que entró':'lo que sobra en pesos'],
   ['Deudas pendientes',fm(deuARS,'ARS'),deuUSD?'+ '+fm(deuUSD,'USD'):'saldo total'],
-  ['Gastos compartidos',fm(pp.ambos.ARS.g,'ARS'),pp.ambos.USD.g?'+ '+fm(pp.ambos.USD.g,'USD'):'de los dos']
+  ['Gastos compartidos',fm(pp.ambos.ARS.g,'ARS'),pp.ambos.USD.g?'+ '+fm(pp.ambos.USD.g,'USD'):'de los dos'],
+  ['Ahorros',fm(ahARS,'ARS'),ahUSD?'+ '+fm(ahUSD,'USD'):metas.length?'en '+metas.length+(metas.length===1?' meta':' metas'):'cargá una meta']
  ].map(([a,b2,c])=>`<div><small>${a}</small><b>${b2}</b><i>${c}</i></div>`).join('');
  $('mesLbl').textContent=mesNombre(mes);
 }

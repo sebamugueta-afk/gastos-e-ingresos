@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra rápido y sin internet.
 // Siempre intenta bajar la última versión primero, así los cambios llegan solos.
-const CACHE = 'gastos-v6';
+const CACHE = 'gastos-v7';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
