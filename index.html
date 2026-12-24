@@ -189,6 +189,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './config.js';
 {
+const APP_V='6 (24/12/2026)';
 const DEF={p1:'Yo',p2:'Mi mujer',split:50,tc:1200,cats:['Supermercado','Alquiler / Expensas','Servicios','Transporte','Salud','Educación','Salidas','Ropa','Hogar','Mascotas','Tarjeta / Cuotas','Otros'],icats:['Sueldo','Extra','Otros ingresos'],budget:{}};
 let userEmail='',db=null,cfg={...DEF},movs=[],deudas=[],metas=[],loaded={cfg:0,movs:0,deudas:0,metas:0};
 let tab=(location.hash||'#resumen').slice(1),mes=hoyMes(),editId=null,aporteId=null,fltQ='',fltC='',fltP='';
@@ -320,7 +321,7 @@ function vAjustes(){
   <div class="card"><h3>Tu cuenta</h3><p style="margin:0 0 10px">Entraste como <b>${esc(userEmail)}</b></p><button class="btn sec" data-act="logout">Cerrar sesión</button></div>
  <div class="card"><h3>Foto de fondo</h3><p class="mut" style="margin-top:0">Una foto de ustedes para el fondo de la app. Se ve en los dos celulares y los colores se ajustan solos a la foto.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="display:inline-flex;align-items:center;color:#fff">${fotoActual?'Cambiar foto':'Elegir foto'}<input id="fotoFile" type="file" accept="image/*" hidden></label>${fotoActual?'<button class="btn sec" data-act="quitarFoto">Quitar foto</button>':''}</div></div>
  <div class="card"><h3>Respaldo</h3><p class="mut" style="margin-top:0">Bajá una copia de todos los datos o cargá una copia guardada.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-act="export">Bajar respaldo</button><label class="btn sec" style="display:inline-flex;align-items:center;color:var(--ink)">Cargar respaldo<input id="impFile" type="file" accept="application/json,.json" hidden></label></div></div>
- </div><div style="margin-top:16px"><button class="btn" data-act="saveCfg">Guardar ajustes</button></div>`;
+ </div><div style="margin-top:16px"><button class="btn" data-act="saveCfg">Guardar ajustes</button></div><p class="note" style="margin-top:20px">Versión de la app: ${APP_V}</p>`;
 }
 
 /* ---------- formularios ---------- */
