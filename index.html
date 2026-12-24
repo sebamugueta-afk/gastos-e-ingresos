@@ -40,7 +40,9 @@ main{padding-bottom:calc(60px + env(safe-area-inset-bottom))!important}
 .wrap{max-width:1240px;margin:0 auto;padding:0 16px}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:18px}
 .top h1{font-size:clamp(26px,4vw,40px)}
-.brand{display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:12px;flex:1 1 auto}
+.salir{margin-left:auto;flex:none;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:10px;min-height:44px;padding:0 14px;font:600 15px Inter,sans-serif;cursor:pointer}
+#lVer{color:#cfe3dc;font-size:13px;margin:8px 0 0;opacity:.8}
 .brand svg{width:clamp(42px,6vw,54px);height:auto;flex:none;border-radius:14px;box-shadow:0 0 0 1px rgba(255,255,255,.3)}
 .mes{display:flex;align-items:center;gap:6px}
 .mes button{background:rgba(255,255,255,.12);color:#fff;border:0;width:44px;height:44px;border-radius:10px;font-size:20px;cursor:pointer}
@@ -129,11 +131,12 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
  <p id="lErr" role="alert"></p>
  <button class="btn" id="lBtn">Entrar</button>
  <button type="button" class="lnk" id="lOlvide">Me olvidé la contraseña</button>
+ <p id="lVer"></p>
 </form></div>
 <header>
  <div class="wrap">
   <div class="top">
-   <div class="brand"><svg viewBox="0 0 64 64" role="img" aria-label="Logo SC"><rect width="64" height="64" rx="14" fill="#000"/><text x="32" y="42" text-anchor="middle" fill="#fff" font-family="Inter Tight,Inter,sans-serif" font-weight="700" font-size="28" letter-spacing="-1">SC</text></svg><h1>Gastos e ingresos</h1></div>
+   <div class="brand"><svg viewBox="0 0 64 64" role="img" aria-label="Logo SC"><rect width="64" height="64" rx="14" fill="#000"/><text x="32" y="42" text-anchor="middle" fill="#fff" font-family="Inter Tight,Inter,sans-serif" font-weight="700" font-size="28" letter-spacing="-1">SC</text></svg><h1>Gastos e ingresos</h1><button type="button" id="btnSalir" class="salir" hidden>Salir</button></div>
    <div class="mes"><button id="prev" aria-label="Mes anterior">‹</button><span id="mesLbl"></span><button id="next" aria-label="Mes siguiente">›</button></div>
   </div>
   <div class="hero" id="hero"></div>
@@ -179,6 +182,12 @@ dialog .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
  <div class="acts"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn">Guardar</button></div>
 </form></dialog>
 
+<dialog id="dSalir"><form id="fSalir">
+ <h2>¿Cerrar sesión?</h2>
+ <p class="mut" style="margin:0">Para volver a entrar vas a necesitar tu mail y tu contraseña. Tus datos quedan guardados.</p>
+ <div class="acts"><button type="button" class="btn sec" data-close>Cancelar</button><button class="btn" id="btnSalirOk">Sí, cerrar sesión</button></div>
+</form></dialog>
+
 <dialog id="dAh"><form id="fAh">
  <h2 id="dAhT">Guardar plata</h2>
  <div class="seg"><label><input type="radio" name="ahTipo" id="ahDep" value="deposito" checked><span>Guardar</span></label><label><input type="radio" name="ahTipo" id="ahRet" value="retiro"><span>Sacar</span></label></div>
@@ -201,7 +210,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswo
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './config.js';
 {
-const APP_V='10 (24/12/2026)';
+const APP_V='11 (24/12/2026)';
 // la app queda fija: sin zoom con dos dedos ni con doble toque
 for(const ev of['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
@@ -344,7 +353,7 @@ function vAjustes(){
  <div class="card"><h3>Dólar</h3><label>Tipo de cambio (pesos por dólar)<input id="cTc" type="number" min="0" step="1" value="${esc(cfg.tc)}"></label><p class="note">Solo se usa para comparar en las barras; los totales se muestran separados por moneda.</p></div>
  <div class="card"><h3>Categorías de gastos</h3><label>Una por línea<textarea id="cCats" rows="10" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.cats.join('\n'))}</textarea></label></div>
  <div class="card"><h3>Categorías de ingresos</h3><label>Una por línea<textarea id="cIcats" rows="5" style="font:16px Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)">${esc(cfg.icats.join('\n'))}</textarea></label></div>
-  <div class="card"><h3>Tu cuenta</h3><p style="margin:0 0 10px">Entraste como <b>${esc(userEmail)}</b></p><button class="btn sec" data-act="logout">Cerrar sesión</button></div>
+  <div class="card"><h3>Tu cuenta</h3><p style="margin:0 0 10px">Entraste como <b>${esc(userEmail)}</b></p><button class="btn sec" data-act="logout">Cerrar sesión</button><p class="note">También podés usar el botón Salir de arriba.</p></div>
  <div class="card"><h3>Foto de fondo</h3><p class="mut" style="margin-top:0">Una foto de ustedes para el fondo de la app. Se ve en los dos celulares y los colores se ajustan solos a la foto.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn" style="display:inline-flex;align-items:center;color:#fff">${fotoActual?'Cambiar foto':'Elegir foto'}<input id="fotoFile" type="file" accept="image/*" hidden></label>${fotoActual?'<button class="btn sec" data-act="quitarFoto">Quitar foto</button>':''}</div></div>
  <div class="card"><h3>Respaldo</h3><p class="mut" style="margin-top:0">Bajá una copia de todos los datos o cargá una copia guardada.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-act="export">Bajar respaldo</button><label class="btn sec" style="display:inline-flex;align-items:center;color:var(--ink)">Cargar respaldo<input id="impFile" type="file" accept="application/json,.json" hidden></label></div></div>
  </div><div style="margin-top:16px"><button class="btn" data-act="saveCfg">Guardar ajustes</button></div><p class="note" style="margin-top:20px">Versión de la app: ${APP_V}</p>`;
@@ -466,7 +475,7 @@ document.addEventListener('click',async e=>{
  if(act==='editMeta')abrirMeta(metas.find(t=>t.id===id));
  if(act==='delMeta'&&confirmar('t'+id,b))borrar('metas',id,'Meta');
  if(act==='aportar'){aporteId=id;const t=metas.find(x=>x.id===id);$('dAporteT').textContent='Aportar a: '+(t?.nombre||'');$('aMonto').value='';personas($('aQuien'),'p1');$('dAporte').showModal();$('aMonto').focus()}
- if(act==='logout'&&confirmar('lo',b))fbLogout?.();
+ if(act==='logout')$('dSalir').showModal();
  if(act==='quitarFoto'&&confirmar('qf',b)){if(db){db.collection('config').doc('foto').delete().catch(()=>status('No se pudo quitar la foto.'));status('Foto quitada.')}}
  if(act==='export')exportar();
  if(act==='saveCfg'){
@@ -541,6 +550,9 @@ async function subirFoto(f){
 }
 
 let fbLogout=null,nom=null;const pend={};
+$('lVer').textContent='Versión '+APP_V;
+$('btnSalir').addEventListener('click',()=>$('dSalir').showModal());
+$('fSalir').addEventListener('submit',async e=>{e.preventDefault();$('btnSalirOk').disabled=true;try{await fbLogout?.()}catch{status('No se pudo cerrar la sesión. Probá de nuevo.')}$('btnSalirOk').disabled=false;$('dSalir').close();scrollTo(0,0)});
 async function chequearVersion(){
  try{const t=await (await fetch('index.html?v='+Date.now(),{cache:'no-store'})).text(),m=t.match(/const APP_V='([^']+)'/);
   const f=document.activeElement,escribiendo=f&&(f.tagName==='INPUT'||f.tagName==='TEXTAREA');
@@ -568,8 +580,8 @@ else{
  });
  onAuthStateChanged(auth,u=>{
   subs.splice(0).forEach(f=>f());clearTimeout(tm);
-  if(!u){nom=null;db=null;userEmail='';movs=[];deudas=[];metas=[];ahorros=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};$('login').hidden=false;status('');render();return}
-  $('login').hidden=true;userEmail=u.email||'';
+  if(!u){nom=null;db=null;userEmail='';movs=[];deudas=[];metas=[];ahorros=[];cfg={...DEF};loaded={cfg:0,movs:0,deudas:0,metas:0,ahorros:0};$('login').hidden=false;$('btnSalir').hidden=true;status('');render();return}
+  $('login').hidden=true;$('btnSalir').hidden=false;userEmail=u.email||'';
   db={collection:c=>({doc:id=>{const r=doc(fs,c,id);return{set:(d,m)=>m?setDoc(r,d,{merge:true}):setDoc(r,d),delete:()=>deleteDoc(r)}}})};
   status('Cargando datos…');
   tm=setTimeout(()=>status('Sin conexión: se muestra lo último guardado en este teléfono. Lo que cargues se sube cuando vuelva internet.'),10000);
